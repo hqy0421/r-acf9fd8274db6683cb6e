@@ -188,7 +188,7 @@ func dossierCommand(snapshot ledger.Snapshot, format string, in io.Reader, dst i
 	if err := decodeReview(in, &request); err != nil {
 		return err
 	}
-	dossier, err := reports.BuildDossier(snapshot, request)
+	dossier, err := reports.BuildDossier(snapshot, request, nil)
 	if err != nil {
 		return err
 	}

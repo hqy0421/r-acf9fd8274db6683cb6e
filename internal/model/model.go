@@ -15,8 +15,9 @@ func (d Day) Valid() bool {
 }
 
 type Transition struct {
-	FiledBefore Day `json:"filed_before"`
-	RetainUntil Day `json:"retain_until"`
+	FiledBefore          Day  `json:"filed_before"`
+	RetainUntil          Day  `json:"retain_until"`
+	ExcludeExternalFiled bool `json:"exclude_external_filed,omitempty"`
 }
 
 type Version struct {
@@ -52,11 +53,12 @@ type Entry struct {
 }
 
 type Query struct {
-	Clause string `json:"clause"`
-	Scope  string `json:"scope"`
-	On     Day    `json:"on"`
-	Known  Day    `json:"known"`
-	Filed  Day    `json:"filed,omitempty"`
+	Clause     string `json:"clause"`
+	Scope      string `json:"scope"`
+	On         Day    `json:"on"`
+	Known      Day    `json:"known"`
+	Filed      Day    `json:"filed,omitempty"`
+	FiledScope string `json:"filed_scope,omitempty"`
 }
 
 var ErrInvalid = errors.New("invalid input")
@@ -101,6 +103,12 @@ func (q Query) Validate() error {
 	}
 	if q.Filed != "" && (!q.Filed.Valid() || q.Filed > q.On) {
 		return Invalid("filed must be a valid day on or before on")
+	}
+	if q.FiledScope != "" && len(Lineage(q.FiledScope)) == 0 {
+		return Invalid("filed_scope must be a known jurisdiction")
+	}
+	if q.Filed == "" && q.FiledScope != "" {
+		return Invalid("filed_scope requires a filed date")
 	}
 	return nil
 }

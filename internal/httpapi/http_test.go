@@ -18,6 +18,7 @@ import (
 	"clausechronicle/internal/model"
 	"clausechronicle/internal/reports"
 	"clausechronicle/internal/resolve"
+	"clausechronicle/internal/transfer"
 )
 
 func send(t *testing.T, h http.Handler, method, route string, body any, status int, out any) {
@@ -44,7 +45,15 @@ func server(t *testing.T, path string) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return httpapi.New(store)
+	handoffPath := ""
+	if path != "" {
+		handoffPath = filepath.Join(filepath.Dir(path), "handoffs.json")
+	}
+	handoffs, err := transfer.Open(handoffPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return httpapi.New(store, handoffs)
 }
 
 func fixture(t *testing.T) []model.Notice {

@@ -81,8 +81,15 @@ func Explain(s ledger.Snapshot, query model.Query) (Explanation, error) {
 }
 
 func receivedTransition(v model.Version, query model.Query) bool {
+	return transitionApplies(v.Transition, query)
+}
+
+// externalFilingBlocked marks a transition whose date window would keep the
+// predecessor but whose gazette refuses cases accepted outside the destination.
+func externalFilingBlocked(v model.Version, query model.Query) bool {
 	rule := v.Transition
-	return rule != nil && query.Filed != "" && query.Filed < rule.FiledBefore && query.On < rule.RetainUntil
+	return rule != nil && rule.ExcludeExternalFiled && query.Filed != "" && query.FiledScope != "" &&
+		query.FiledScope != query.Scope && query.Filed < rule.FiledBefore && query.On < rule.RetainUntil
 }
 
 func suppressedVersions(versions []ledger.VersionLocation, byID map[string]ledger.VersionLocation,
@@ -105,6 +112,10 @@ func explainVersion(row ledger.VersionLocation, chosen Result, lineage []string,
 	suppressed map[string]bool, q model.Query) string {
 	version := row.Version
 	switch {
+	case externalFilingBlocked(version, q):
+		// The gazette may itself be selected while its rule denies retention
+		// to a filing accepted outside the destination jurisdiction.
+		return "external-filing-excluded"
 	case chosen.Version == version.ID:
 		return "selected"
 	case !slices.Contains(lineage, version.Scope):

@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -33,7 +34,7 @@ func sourceColumns(result resolve.Result) (string, string, string) {
 func WriteRegisterCSV(dst io.Writer, roster RegisterReview) error {
 	writer := csv.NewWriter(dst)
 	if err := writer.Write([]string{
-		"case", "label", "scope", "case_date", "known_date", "filed", "clause", "applicable",
+		"case", "label", "scope", "case_date", "known_date", "filed", "filed_scope", "clause", "applicable",
 		"version", "original_notice", "correction_notice", "original_sequence", "ledger_sequence", "text",
 	}); err != nil {
 		return err
@@ -44,7 +45,7 @@ func WriteRegisterCSV(dst io.Writer, roster RegisterReview) error {
 		for _, row := range file.Findings {
 			original, correction, originalSeq := sourceColumns(row)
 			record := []string{
-				file.ID, textCell(file.Label), c.Scope, string(c.On), string(c.Known), string(c.Filed),
+				file.ID, textCell(file.Label), c.Scope, string(c.On), string(c.Known), string(c.Filed), c.FiledScope,
 				row.Clause, strconv.FormatBool(row.Found), row.Version, original, correction, originalSeq,
 				sequence, textCell(row.Text),
 			}
@@ -68,7 +69,35 @@ func WriteDossierMarkdown(dst io.Writer, dossier Dossier) error {
 	fmt.Fprintf(&out, "- Jurisdiction: %s\n- Facts on: %s\n- Public record known by: %s\n- Ledger sequence: %d\n",
 		context.Scope, context.On, context.Known, dossier.Sequence)
 	if context.Filed != "" {
-		fmt.Fprintf(&out, "- Filed on: %s\n", context.Filed)
+		fmt.Fprintf(&out, "- Filed on: %s", context.Filed)
+		if context.FiledScope != "" {
+			fmt.Fprintf(&out, " (accepted by %s)", context.FiledScope)
+		}
+		out.WriteString("\n")
+	}
+	if dossier.Handoff != nil {
+		h := dossier.Handoff
+		fmt.Fprintf(&out, "\n## Transfer handoff %s\n\n", h.ID)
+		fmt.Fprintf(&out, "- Case: %s\n- Route: %s → %s\n- Transferred on: %s\n- Mode: %s\n- Statutory acceptance: %s by %s\n",
+			h.CaseID, h.FromScope, h.ToScope, h.TransferredOn, h.Mode, h.AcceptedOn, h.AcceptedScope)
+		if len(h.Chain) > 1 {
+			out.WriteString("\nJurisdiction handoff history:\n\n")
+			for i, link := range h.Chain {
+				fmt.Fprintf(&out, "%d. %s → %s on %s (%s; accepted %s by %s)\n",
+					i+1, link.FromScope, link.ToScope, link.TransferredOn, link.Mode, link.AcceptedOn, link.AcceptedScope)
+			}
+		}
+		if len(h.ClauseGazettes) > 0 {
+			out.WriteString("\nGoverning gazettes:\n\n")
+			clauses := make([]string, 0, len(h.ClauseGazettes))
+			for clause := range h.ClauseGazettes {
+				clauses = append(clauses, clause)
+			}
+			slices.Sort(clauses)
+			for _, clause := range clauses {
+				fmt.Fprintf(&out, "- %s: %s\n", clause, h.ClauseGazettes[clause])
+			}
+		}
 	}
 	fmt.Fprintf(&out, "\n## Results\n\n%d available roots, %d unavailable roots, %d corrected clauses.\n",
 		len(counts.ResolvedRoots), len(counts.UnavailableRoots), counts.CorrectedClauses)

@@ -12,6 +12,7 @@ import (
 	"clausechronicle/internal/ledger"
 	"clausechronicle/internal/model"
 	"clausechronicle/internal/publish"
+	"clausechronicle/internal/transfer"
 )
 
 func main() {
@@ -26,9 +27,14 @@ func main() {
 	}
 	addr := flag.String("addr", "127.0.0.1:8080", "HTTP listen address")
 	path := flag.String("ledger", "", "ledger file (empty keeps state in memory)")
+	handoffPath := flag.String("handoffs", "", "handoff ledger file (empty keeps transfers in memory)")
 	fixture := flag.String("fixture", "", "optional JSON array of notices to submit before listening")
 	flag.Parse()
 	store, err := ledger.Open(*path)
+	if err != nil {
+		log.Fatal(err)
+	}
+	handoffStore, err := transfer.Open(*handoffPath)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -49,7 +55,7 @@ func main() {
 		}
 	}
 	server := &http.Server{
-		Addr: *addr, Handler: httpapi.New(store), ReadHeaderTimeout: 5 * time.Second,
+		Addr: *addr, Handler: httpapi.New(store, handoffStore), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: time.Minute,
 	}
 	log.Printf("ClauseChronicle listening on %s", *addr)

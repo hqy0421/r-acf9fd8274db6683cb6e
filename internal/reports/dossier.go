@@ -10,10 +10,38 @@ import (
 )
 
 type DossierRequest struct {
-	Case    model.NamedCase `json:"case"`
-	Roots   []string        `json:"roots"`
-	Trace   bool            `json:"trace,omitempty"`
-	Extract bool            `json:"extract,omitempty"`
+	Case      model.NamedCase `json:"case"`
+	Roots     []string        `json:"roots"`
+	Trace     bool            `json:"trace,omitempty"`
+	Extract   bool            `json:"extract,omitempty"`
+	HandoffID string          `json:"handoff_id,omitempty"`
+}
+
+// HandoffCitation is supplied by the transfer service when a dossier is built
+// around a transfer fact, so the citation chain names the same handoff and the
+// gazette that governed each clause decision.
+type HandoffCitation struct {
+	ID             string            `json:"id"`
+	CaseID         string            `json:"case_id"`
+	FromScope      string            `json:"from_scope"`
+	ToScope        string            `json:"to_scope"`
+	TransferredOn  model.Day         `json:"transferred_on"`
+	Mode           string            `json:"mode"`
+	AcceptedOn     model.Day         `json:"accepted_on"`
+	AcceptedScope  string            `json:"accepted_scope"`
+	Chain          []HandoffLink     `json:"chain"`
+	ClauseGazettes map[string]string `json:"clause_gazettes,omitempty"`
+}
+
+// HandoffLink is one jurisdiction-to-jurisdiction step in the case history.
+type HandoffLink struct {
+	ID            string    `json:"id"`
+	FromScope     string    `json:"from_scope"`
+	ToScope       string    `json:"to_scope"`
+	TransferredOn model.Day `json:"transferred_on"`
+	Mode          string    `json:"mode"`
+	AcceptedOn    model.Day `json:"accepted_on"`
+	AcceptedScope string    `json:"accepted_scope"`
 }
 
 type NoticeEvidence struct {
@@ -39,6 +67,7 @@ type Dossier struct {
 	Notices   []NoticeEvidence      `json:"notices"`
 	Chains    []EvidenceChain       `json:"chains,omitempty"`
 	Reasoning []resolve.Explanation `json:"reasoning,omitempty"`
+	Handoff   *HandoffCitation      `json:"handoff,omitempty"`
 }
 
 type entryUse struct {
@@ -46,7 +75,7 @@ type entryUse struct {
 	corrections map[string]bool
 }
 
-func BuildDossier(snapshot ledger.Snapshot, request DossierRequest) (Dossier, error) {
+func BuildDossier(snapshot ledger.Snapshot, request DossierRequest, handoff *HandoffCitation) (Dossier, error) {
 	if err := (model.CaseRegister{Cases: []model.NamedCase{request.Case}}).Validate(1); err != nil {
 		return Dossier{}, err
 	}
@@ -60,6 +89,7 @@ func BuildDossier(snapshot ledger.Snapshot, request DossierRequest) (Dossier, er
 	}
 	out := Dossier{
 		Sequence: snapshot.Sequence, Case: request.Case, Findings: export, Notices: []NoticeEvidence{},
+		Handoff: handoff,
 	}
 	if request.Trace {
 		out.Chains = dossierChains(export)
@@ -76,11 +106,11 @@ func BuildDossier(snapshot ledger.Snapshot, request DossierRequest) (Dossier, er
 			out.Reasoning = append(out.Reasoning, row)
 		}
 	}
-	out.Notices = usedNotices(snapshot, export.Nodes)
+	out.Notices = usedNotices(snapshot, export.Nodes, handoff)
 	return out, nil
 }
 
-func usedNotices(snapshot ledger.Snapshot, results []resolve.Result) []NoticeEvidence {
+func usedNotices(snapshot ledger.Snapshot, results []resolve.Result, handoff *HandoffCitation) []NoticeEvidence {
 	needed := map[string]entryUse{}
 	record := func(evidence *resolve.Evidence, version string, correction bool) {
 		if evidence == nil {
@@ -100,6 +130,15 @@ func usedNotices(snapshot ledger.Snapshot, results []resolve.Result) []NoticeEvi
 	for _, result := range results {
 		record(result.Source, result.Version, false)
 		record(result.Correction, result.Version, true)
+	}
+	// The gazette that governed retention or exclusion must appear in the
+	// dossier's source list even when its version was not itself selected.
+	if handoff != nil {
+		for _, gazette := range handoff.ClauseGazettes {
+			if _, exists := needed[gazette]; !exists {
+				needed[gazette] = entryUse{map[string]bool{}, map[string]bool{}}
+			}
+		}
 	}
 	catalog := ledger.Catalog(snapshot)
 	out := make([]NoticeEvidence, 0, len(needed))

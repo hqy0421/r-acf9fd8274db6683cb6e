@@ -28,7 +28,12 @@ func Compare(snapshot ledger.Snapshot, before, after model.Query) (Comparison, e
 	if err != nil {
 		return Comparison{}, err
 	}
-	return comparison(snapshot.Sequence, left, right), nil
+	return CompareResults(snapshot.Sequence, left, right), nil
+}
+
+// CompareResults diffs two already-resolved decisions under one sequence.
+func CompareResults(sequence uint64, a, b resolve.Result) Comparison {
+	return comparison(sequence, a, b)
 }
 
 func comparison(sequence uint64, a, b resolve.Result) Comparison {

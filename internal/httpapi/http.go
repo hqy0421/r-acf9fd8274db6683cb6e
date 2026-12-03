@@ -12,15 +12,17 @@ import (
 	"clausechronicle/internal/publish"
 	"clausechronicle/internal/reports"
 	"clausechronicle/internal/resolve"
+	"clausechronicle/internal/transfer"
 )
 
 type api struct {
 	ledger    *ledger.Store
 	publisher publish.Service
+	handoffs  transfer.Service
 }
 
-func New(store *ledger.Store) http.Handler {
-	a := api{store, publish.Service{Ledger: store}}
+func New(store *ledger.Store, handoffStore *transfer.Store) http.Handler {
+	a := api{store, publish.Service{Ledger: store}, transfer.Service{Handoffs: handoffStore}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", a.health)
 	mux.HandleFunc("POST /v1/notices", a.submit)
@@ -28,6 +30,7 @@ func New(store *ledger.Store) http.Handler {
 	mux.HandleFunc("POST /v1/compare", a.compare)
 	mux.HandleFunc("POST /v1/corrections/{notice}/impact", a.impact)
 	mux.HandleFunc("POST /v1/snapshots", a.snapshot)
+	a.handoffRoutes(mux)
 	a.researchRoutes(mux)
 	a.editorialRoutes(mux)
 	a.exportRoutes(mux)
@@ -61,7 +64,8 @@ func (a api) submit(w http.ResponseWriter, r *http.Request) {
 
 func (a api) applicable(w http.ResponseWriter, r *http.Request) {
 	values := r.URL.Query()
-	allowed := map[string]bool{"clause": true, "scope": true, "on": true, "known": true, "filed": true, "sequence": true}
+	allowed := map[string]bool{"clause": true, "scope": true, "on": true, "known": true,
+		"filed": true, "filed_scope": true, "sequence": true}
 	for key, raw := range values {
 		if !allowed[key] || len(raw) != 1 || raw[0] == "" {
 			reply(w, 0, nil, model.Invalid("unknown, empty or repeated query field %q", key))
@@ -83,7 +87,8 @@ func (a api) applicable(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := resolve.Find(snapshot, model.Query{
 		Clause: values.Get("clause"), Scope: values.Get("scope"),
-		On: model.Day(values.Get("on")), Known: model.Day(values.Get("known")), Filed: model.Day(values.Get("filed")),
+		On: model.Day(values.Get("on")), Known: model.Day(values.Get("known")),
+		Filed: model.Day(values.Get("filed")), FiledScope: values.Get("filed_scope"),
 	})
 	reply(w, http.StatusOK, struct {
 		Sequence uint64         `json:"sequence"`

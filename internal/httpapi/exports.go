@@ -30,7 +30,12 @@ func (a api) dossierData(w http.ResponseWriter, r *http.Request) (reports.Dossie
 		reply(w, 0, nil, err)
 		return reports.Dossier{}, false
 	}
-	out, err := reports.BuildDossier(snapshot, request.DossierRequest)
+	citation, err := a.handoffCitation(snapshot, request.DossierRequest)
+	if err != nil {
+		reply(w, 0, nil, err)
+		return reports.Dossier{}, false
+	}
+	out, err := reports.BuildDossier(snapshot, request.DossierRequest, citation)
 	if err != nil {
 		reply(w, 0, nil, err)
 		return reports.Dossier{}, false

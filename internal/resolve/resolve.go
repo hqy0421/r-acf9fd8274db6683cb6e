@@ -30,6 +30,28 @@ type publishedVersion struct {
 	source  Evidence
 }
 
+// TransitionApplies reports whether a transition rule keeps its predecessor
+// in force for the query. A gazette that excludes cases accepted outside the
+// case's current jurisdiction denies retention even when the filing date
+// precedes the cutoff; a query without acceptance-jurisdiction facts keeps the
+// ordinary date-only rule.
+func TransitionApplies(rule *model.Transition, q model.Query) bool {
+	if rule == nil || q.Filed == "" || !(q.Filed < rule.FiledBefore) || !(q.On < rule.RetainUntil) {
+		return false
+	}
+	// The acceptance must belong to the destination jurisdiction where the
+	// case now sits.
+	if rule.ExcludeExternalFiled && q.FiledScope != "" && q.FiledScope != q.Scope {
+		return false
+	}
+	return true
+}
+
+// transitionApplies is the in-package alias used by the resolver.
+func transitionApplies(rule *model.Transition, q model.Query) bool {
+	return TransitionApplies(rule, q)
+}
+
 func Find(snapshot ledger.Snapshot, q model.Query) (Result, error) {
 	if err := q.Validate(); err != nil {
 		return Result{}, err
@@ -48,7 +70,7 @@ func Find(snapshot ledger.Snapshot, q model.Query) (Result, error) {
 			}
 			record := publishedVersion{version, evidence(entry)}
 			visible[version.ID] = record
-			if rule := version.Transition; rule != nil && q.Filed != "" && q.Filed < rule.FiledBefore && q.On < rule.RetainUntil {
+			if transitionApplies(version.Transition, q) {
 				transitions = append(transitions, record)
 			} else {
 				eligible = append(eligible, record)

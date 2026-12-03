@@ -1,0 +1,18 @@
+[
+  {
+    "id": "union-gazette-002",
+    "title": "Union berth permit standard",
+    "published": "2025-02-10",
+    "versions": [
+      {"id": "permit-1", "clause": "berth-permit", "scope": "union", "takes_effect": "2025-03-01", "text": "Register berth permits seven days before mooring."}
+    ]
+  },
+  {
+    "id": "harbor-gazette-010",
+    "title": "Harbor berth permit rule with local-acceptance reservation",
+    "published": "2025-03-20",
+    "versions": [
+      {"id": "permit-2", "clause": "berth-permit", "scope": "harbor", "takes_effect": "2025-04-15", "replaces": "permit-1", "transition": {"filed_before": "2025-04-15", "retain_until": "2025-07-01", "exclude_external_filed": true}, "text": "Register berth permits two days before mooring."}
+    ]
+  }
+]

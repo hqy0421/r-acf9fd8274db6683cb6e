@@ -31,14 +31,18 @@ func (w Window) Includes(day Day) bool {
 }
 
 type CaseContext struct {
-	Scope string `json:"scope"`
-	On    Day    `json:"on"`
-	Known Day    `json:"known"`
-	Filed Day    `json:"filed,omitempty"`
+	Scope      string `json:"scope"`
+	On         Day    `json:"on"`
+	Known      Day    `json:"known"`
+	Filed      Day    `json:"filed,omitempty"`
+	FiledScope string `json:"filed_scope,omitempty"`
 }
 
 func (c CaseContext) Query(clause string) Query {
-	return Query{Clause: clause, Scope: c.Scope, On: c.On, Known: c.Known, Filed: c.Filed}
+	return Query{
+		Clause: clause, Scope: c.Scope, On: c.On, Known: c.Known,
+		Filed: c.Filed, FiledScope: c.FiledScope,
+	}
 }
 
 func (c CaseContext) Validate() error {
